@@ -63,7 +63,7 @@ public class IptvHubChannel : IChannel, IRequiresMediaInfoCallback, IHasCacheKey
         ContentTypes = new List<ChannelMediaContentType> { ChannelMediaContentType.Clip },
         SupportsSortOrderToggle = false,
         DefaultSortFields = new List<ChannelItemSortField> { ChannelItemSortField.Name },
-        AutoRefreshLevels = 2
+        AutoRefreshLevels = 8
     };
 
     /// <inheritdoc />
@@ -80,7 +80,9 @@ public class IptvHubChannel : IChannel, IRequiresMediaInfoCallback, IHasCacheKey
         if (folderId.Length == 0)
         {
             items = new List<ChannelItemInfo>();
-            items.AddRange(snapshot.CustomCategories.Where(c => !c.Hidden && c.ChannelCount > 0).Select(c => Folder(CustomPrefix + c.Id, c.Name, c.ChannelCount)));
+            items.AddRange(snapshot.CustomCategories
+                .Where(c => string.IsNullOrEmpty(c.ParentId) && !c.EffectivelyHidden && InclusiveCount(c) > 0)
+                .Select(c => Folder(CustomPrefix + c.Id, c.Name, InclusiveCount(c))));
 
             // With automatic categories the playlist groups are already categories; don't list them twice.
             if (cfg.ShowPlaylistGroups && !cfg.AutoCreateGroupCategories)
@@ -93,15 +95,29 @@ public class IptvHubChannel : IChannel, IRequiresMediaInfoCallback, IHasCacheKey
                 items.Add(Folder(AllFolder, "All Channels", snapshot.Channels.Count(c => !c.Hidden)));
             }
         }
+        else if (folderId.StartsWith(CustomPrefix, StringComparison.Ordinal))
+        {
+            var id = folderId[CustomPrefix.Length..];
+            var category = snapshot.CustomCategories.FirstOrDefault(c => c.Id == id);
+            items = new List<ChannelItemInfo>();
+            if (category is not null && !category.EffectivelyHidden)
+            {
+                items.AddRange(snapshot.CustomCategories
+                    .Where(c => c.ParentId == id && !c.EffectivelyHidden && InclusiveCount(c) > 0)
+                    .OrderBy(c => c.SortOrder)
+                    .ThenBy(c => c.Name, StringComparer.CurrentCultureIgnoreCase)
+                    .Select(c => Folder(CustomPrefix + c.Id, c.Name, InclusiveCount(c))));
+
+                var now = DateTime.UtcNow;
+                items.AddRange(snapshot.Channels
+                    .Where(c => !c.Hidden && c.CategoryIds.Contains(id))
+                    .Select(c => Item(folderId, c, snapshot, now)));
+            }
+        }
         else
         {
             IEnumerable<IptvChannel> channels = snapshot.Channels.Where(c => !c.Hidden);
-            if (folderId.StartsWith(CustomPrefix, StringComparison.Ordinal))
-            {
-                var id = folderId[CustomPrefix.Length..];
-                channels = channels.Where(c => c.CategoryIds.Contains(id));
-            }
-            else if (folderId.StartsWith(GroupPrefix, StringComparison.Ordinal))
+            if (folderId.StartsWith(GroupPrefix, StringComparison.Ordinal))
             {
                 var id = folderId[GroupPrefix.Length..];
                 channels = channels.Where(c => IptvManager.GroupId(c.Group) == id);
@@ -177,6 +193,9 @@ public class IptvHubChannel : IChannel, IRequiresMediaInfoCallback, IHasCacheKey
             RequiredHttpHeaders = new Dictionary<string, string>(channel.Headers, StringComparer.OrdinalIgnoreCase)
         };
     }
+
+    private static int InclusiveCount(CategoryView category)
+        => category.InclusiveChannelCount > 0 ? category.InclusiveChannelCount : category.ChannelCount;
 
     private static ChannelItemInfo Folder(string id, string name, int count) => new()
     {

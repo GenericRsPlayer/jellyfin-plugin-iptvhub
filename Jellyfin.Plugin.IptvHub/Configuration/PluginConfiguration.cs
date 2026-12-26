@@ -60,6 +60,12 @@ public class CustomCategory
 
     public string Name { get; set; } = string.Empty;
 
+    /// <summary>
+    /// Gets or sets the parent category id. Empty or missing means the category is top-level,
+    /// so existing flat configurations keep working unchanged.
+    /// </summary>
+    public string ParentId { get; set; } = string.Empty;
+
     /// <summary>Gets or sets the channel keys explicitly assigned to this category.</summary>
     public string[] ChannelKeys { get; set; } = Array.Empty<string>();
 

@@ -69,10 +69,10 @@
             <!-- Categories -->
             <div class="ih-panel" data-panel="categories">
                 <label class="checkboxContainer"><input is="emby-checkbox" type="checkbox" id="ihAutoGroups"><span>Automatically make each playlist group (<code>group-title</code>) a category, with its channels already in it</span></label>
-                <p class="ih-muted">A channel is in a category if its playlist group is listed on the category, if you added it on the Channels tab, or if its name matches the optional pattern (a case-insensitive regular expression). To combine groups, use <b>Merge into</b>. <b>Show</b> controls whether the category appears; <b>Hide channels</b> hides every channel in it. A deleted auto-created category does not come back.</p>
+                <p class="ih-muted">A channel is in a category if its playlist group is listed on the category, if you added it on the Channels tab, or if its name matches the optional pattern (a case-insensitive regular expression). To combine groups, use <b>Merge into</b>. Set <b>Parent</b> to nest a category inside another folder. <b>Show</b> controls whether the category appears; hiding a parent also hides its nested folders. <b>Hide channels</b> hides every channel in it. A deleted auto-created category does not come back. Deleting a parent moves its nested categories up one level.</p>
                 <div class="ih-scroll">
                 <table class="ih-table">
-                    <thead><tr><th style="width:4.5em">Order</th><th>Name</th><th>Playlist groups</th><th>Name pattern</th><th>Channels</th><th>Show</th><th>Hide channels</th><th></th></tr></thead>
+                    <thead><tr><th style="width:4.5em">Order</th><th>Name</th><th>Parent</th><th>Playlist groups</th><th>Name pattern</th><th>Channels</th><th>Show</th><th>Hide channels</th><th></th></tr></thead>
                     <tbody id="ihCategories"></tbody>
                 </table>
                 </div>
@@ -219,29 +219,117 @@
             // ---------- categories ----------
             function countFor(catId) {
                 var v = catalog.Custom.find(function (c) { return c.Id === catId; });
-                return v ? v.ChannelCount : '–';
+                if (!v) { return '–'; }
+                return (v.InclusiveChannelCount != null ? v.InclusiveChannelCount : v.ChannelCount);
             }
 
             function sameText(a, b) { return String(a).toLowerCase() === String(b).toLowerCase(); }
             function hasGroup(c, g) { return c.Groups.some(function (x) { return sameText(x, g); }); }
+            function parentIdOf(c) { return (c && c.ParentId) ? String(c.ParentId) : ''; }
 
-            function renumber() { config.Categories.forEach(function (c, i) { c.SortOrder = i; }); }
+            function categoryById(id) {
+                return config.Categories.find(function (c) { return c.Id === id; });
+            }
+
+            function isDescendantOf(candidateId, ancestorId) {
+                var seen = {};
+                var current = candidateId;
+                while (current && !seen[current]) {
+                    seen[current] = true;
+                    var node = categoryById(current);
+                    if (!node) { return false; }
+                    var parent = parentIdOf(node);
+                    if (!parent) { return false; }
+                    if (parent === ancestorId) { return true; }
+                    current = parent;
+                }
+                return false;
+            }
+
+            function wouldCycle(categoryId, proposedParentId) {
+                if (!proposedParentId) { return false; }
+                if (proposedParentId === categoryId) { return true; }
+                return isDescendantOf(proposedParentId, categoryId);
+            }
+
+            function childrenOf(parentId) {
+                return config.Categories.filter(function (c) { return parentIdOf(c) === parentId; })
+                    .sort(function (a, b) { return (a.SortOrder - b.SortOrder) || a.Name.localeCompare(b.Name); });
+            }
+
+            function walkTree(parentId, depth, out, seen) {
+                childrenOf(parentId).forEach(function (c) {
+                    if (seen[c.Id]) { return; }
+                    seen[c.Id] = true;
+                    out.push({ cat: c, depth: depth });
+                    walkTree(c.Id, depth + 1, out, seen);
+                });
+            }
+
+            function orderedCategories() {
+                var known = {};
+                config.Categories.forEach(function (c) { known[c.Id] = true; });
+                config.Categories.forEach(function (c) {
+                    var parent = parentIdOf(c);
+                    if (parent && (!known[parent] || parent === c.Id || wouldCycle(c.Id, parent))) {
+                        c.ParentId = '';
+                    }
+                });
+                var out = [];
+                var seen = {};
+                walkTree('', 0, out, seen);
+                config.Categories.forEach(function (c) {
+                    if (!seen[c.Id]) {
+                        c.ParentId = '';
+                        seen[c.Id] = true;
+                        out.push({ cat: c, depth: 0 });
+                        walkTree(c.Id, 1, out, seen);
+                    }
+                });
+                return out;
+            }
+
+            function reparentChildren(removedId, newParentId) {
+                var parent = newParentId || '';
+                if (parent === removedId) { parent = ''; }
+                config.Categories.forEach(function (c) {
+                    if (parentIdOf(c) === removedId) {
+                        c.ParentId = (parent === c.Id) ? '' : parent;
+                    }
+                });
+            }
+
+            function renumber() {
+                orderedCategories().forEach(function (row, i) { row.cat.SortOrder = i; });
+            }
 
             function refreshAll() { renderCategories(); renderCategorySelects(); renderChannels(); }
 
             function renderCategories() {
                 var tb = $('#ihCategories'); tb.innerHTML = '';
-                config.Categories.sort(function (a, b) { return (a.SortOrder - b.SortOrder) || a.Name.localeCompare(b.Name); });
+                var rows = orderedCategories();
                 renumber();
+                rows = orderedCategories();
                 var frag = document.createDocumentFragment();
-                config.Categories.forEach(function (c, i) {
+                rows.forEach(function (row, i) {
+                    var c = row.cat;
+                    var siblings = childrenOf(parentIdOf(c));
+                    var sibIndex = siblings.findIndex(function (x) { return x.Id === c.Id; });
                     var free = catalog.Playlist.filter(function (g) { return !hasGroup(c, g.Name); });
                     var others = config.Categories.filter(function (x) { return x !== c; });
+                    var parentChoices = config.Categories.filter(function (x) {
+                        return x.Id !== c.Id && !isDescendantOf(x.Id, c.Id);
+                    });
+                    var indent = (row.depth * 1.15).toFixed(2);
                     var tr = document.createElement('tr');
                     tr.innerHTML =
-                        '<td style="white-space:nowrap"><button is="emby-button" type="button" class="raised ih-small c-up"' + (i === 0 ? ' disabled' : '') + '>▲</button>' +
-                        '<button is="emby-button" type="button" class="raised ih-small c-down"' + (i === config.Categories.length - 1 ? ' disabled' : '') + '>▼</button></td>' +
-                        '<td><input type="text" class="c-name" value="' + esc(c.Name) + '"></td>' +
+                        '<td style="white-space:nowrap"><button is="emby-button" type="button" class="raised ih-small c-up"' + (sibIndex <= 0 ? ' disabled' : '') + '>▲</button>' +
+                        '<button is="emby-button" type="button" class="raised ih-small c-down"' + (sibIndex === siblings.length - 1 ? ' disabled' : '') + '>▼</button></td>' +
+                        '<td><div style="padding-left:' + indent + 'em">' + (row.depth ? '<span class="ih-muted">↳ </span>' : '') +
+                        '<input type="text" class="c-name" value="' + esc(c.Name) + '"></div></td>' +
+                        '<td><select class="c-parent"><option value="">(top level)</option>' +
+                        parentChoices.map(function (x) { return '<option value="' + x.Id + '"' + (parentIdOf(c) === x.Id ? ' selected' : '') + '>' + esc(x.Name || '(unnamed)') + '</option>'; }).join('') +
+                        '</select></td>' +
                         '<td>' + c.Groups.map(function (g, gi) { return '<span class="ih-chip">' + esc(g) + ' <a href="#" class="c-ungroup" data-i="' + gi + '" title="Remove group">×</a></span>'; }).join('') +
                         (free.length ? '<select class="c-addgroup"><option value="">+ group…</option>' + free.map(function (g) { return '<option value="' + esc(g.Name) + '">' + esc(g.Name) + '</option>'; }).join('') + '</select>' : '') + '</td>' +
                         '<td><input type="text" class="c-np" value="' + esc(c.NamePattern) + '" placeholder="e.g. sport|espn"></td>' +
@@ -253,13 +341,26 @@
                         '<button is="emby-button" type="button" class="raised ih-small c-del">Delete</button></td>';
 
                     function move(d) {
-                        var j = i + d;
-                        config.Categories[i].SortOrder = j; config.Categories[j].SortOrder = i;
+                        var j = sibIndex + d;
+                        if (j < 0 || j >= siblings.length) { return; }
+                        var a = siblings[sibIndex].SortOrder;
+                        siblings[sibIndex].SortOrder = siblings[j].SortOrder;
+                        siblings[j].SortOrder = a;
                         renderCategories(); renderCategorySelects();
                     }
                     tr.querySelector('.c-up').addEventListener('click', function () { move(-1); });
                     tr.querySelector('.c-down').addEventListener('click', function () { move(1); });
                     tr.querySelector('.c-name').addEventListener('input', function (e) { c.Name = e.target.value; renderCategorySelects(); });
+                    tr.querySelector('.c-parent').addEventListener('change', function (e) {
+                        var next = e.target.value || '';
+                        if (wouldCycle(c.Id, next)) {
+                            e.target.value = parentIdOf(c);
+                            Dashboard.alert('That parent would create a loop.');
+                            return;
+                        }
+                        c.ParentId = next;
+                        renderCategories(); renderCategorySelects();
+                    });
                     tr.querySelector('.c-np').addEventListener('input', function (e) { c.NamePattern = e.target.value; });
                     tr.querySelector('.c-show').addEventListener('change', function (e) { c.Hidden = !e.target.checked; });
                     tr.querySelector('.c-hidech').addEventListener('change', function (e) { c.HideChannels = e.target.checked; });
@@ -281,19 +382,24 @@
                             c.ChannelKeys.forEach(function (k) { if (target.ChannelKeys.indexOf(k) < 0) { target.ChannelKeys.push(k); } });
                             if (c.NamePattern) { target.NamePattern = target.NamePattern ? '(' + target.NamePattern + ')|(' + c.NamePattern + ')' : c.NamePattern; }
                             if (c.GroupPattern) { target.GroupPattern = target.GroupPattern ? '(' + target.GroupPattern + ')|(' + c.GroupPattern + ')' : c.GroupPattern; }
+                            config.Categories.forEach(function (x) {
+                                if (parentIdOf(x) !== c.Id) { return; }
+                                x.ParentId = (x.Id === target.Id) ? parentIdOf(c) : target.Id;
+                            });
                             config.Categories.splice(config.Categories.indexOf(c), 1);
                             refreshAll();
                         });
                     }
                     tr.querySelector('.c-del').addEventListener('click', function () {
-                        if (!confirm('Delete category "' + c.Name + '"? Its channels stay in All Channels. (Untick Show to keep it but hide it.)')) { return; }
+                        if (!confirm('Delete category "' + c.Name + '"? Its channels stay in All Channels. Nested categories move up one level. (Untick Show to keep it but hide it.)')) { return; }
+                        reparentChildren(c.Id, parentIdOf(c));
                         config.Categories.splice(config.Categories.indexOf(c), 1);
                         refreshAll();
                     });
                     frag.appendChild(tr);
                 });
                 tb.appendChild(frag);
-                if (!config.Categories.length) { tb.innerHTML = '<tr><td colspan="8" class="ih-muted">No categories yet. Add a playlist and save; its groups become categories automatically.</td></tr>'; }
+                if (!config.Categories.length) { tb.innerHTML = '<tr><td colspan="9" class="ih-muted">No categories yet. Add a playlist and save; its groups become categories automatically.</td></tr>'; }
 
                 var loose = catalog.Playlist.filter(function (g) { return !config.Categories.some(function (c) { return hasGroup(c, g.Name); }); });
                 $('#ihPlaylistGroups').innerHTML = loose.length
@@ -422,7 +528,7 @@
                 return ApiClient.getPluginConfiguration(pluginId).then(function (c) {
                     config = c;
                     ['Playlists', 'EpgSources', 'Categories', 'Overrides'].forEach(function (k) { config[k] = config[k] || []; });
-                    config.Categories.forEach(function (x) { x.ChannelKeys = x.ChannelKeys || []; x.Groups = x.Groups || []; });
+                    config.Categories.forEach(function (x) { x.ChannelKeys = x.ChannelKeys || []; x.Groups = x.Groups || []; x.ParentId = x.ParentId || ''; });
                     $('#ihAutoGroups').checked = config.AutoCreateGroupCategories;
                     $('#ihRegisterLiveTv').checked = config.RegisterWithLiveTv;
                     $('#ihShowGroups').checked = config.ShowPlaylistGroups;
@@ -446,7 +552,11 @@
                 config.RefreshIntervalHours = parseInt($('#ihRefreshHours').value, 10) || 12;
                 config.Playlists = config.Playlists.filter(function (p) { return p.Location; });
                 config.EpgSources = config.EpgSources.filter(function (g) { return g.Location; });
+                config.Categories.filter(function (c) { return !c.Name.trim(); }).forEach(function (c) { reparentChildren(c.Id, parentIdOf(c)); });
                 config.Categories = config.Categories.filter(function (c) { return c.Name.trim(); });
+                config.Categories.forEach(function (c) {
+                    if (wouldCycle(c.Id, parentIdOf(c))) { c.ParentId = ''; }
+                });
                 pruneOverrides();
                 Dashboard.showLoadingMsg();
                 ApiClient.updatePluginConfiguration(pluginId, config).then(function (result) {
@@ -480,7 +590,7 @@
             $('#ihAddCategory').addEventListener('click', function () {
                 var name = prompt('Category name');
                 if (!name) { return; }
-                config.Categories.push({ Id: newId(), Name: name.trim(), ChannelKeys: [], Groups: [], NamePattern: '', GroupPattern: '', Hidden: false, HideChannels: false, SortOrder: config.Categories.length });
+                config.Categories.push({ Id: newId(), Name: name.trim(), ParentId: '', ChannelKeys: [], Groups: [], NamePattern: '', GroupPattern: '', Hidden: false, HideChannels: false, SortOrder: config.Categories.length });
                 renderCategories(); renderCategorySelects();
             });
 

@@ -223,7 +223,9 @@ public sealed partial class IptvManager : IDisposable
         }
 
         // 1b. Every new playlist group becomes a category the user can rename, merge, reorder or hide.
-        if (SyncGroupCategories(cfg, channels.Select(c => c.Group)))
+        var configChanged = SyncGroupCategories(cfg, channels.Select(c => c.Group));
+        configChanged |= CategoryTree.Sanitize(cfg.Categories);
+        if (configChanged)
         {
             Plugin.Instance!.SaveConfiguration();
         }
@@ -378,7 +380,9 @@ public sealed partial class IptvManager : IDisposable
         }
 
         // 5. Categories: custom (groups + explicit + rules) and the playlists' own group-titles.
+        CategoryTree.Sanitize(cfg.Categories);
         var orderedCategories = cfg.Categories.OrderBy(c => c.SortOrder).ThenBy(c => c.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
+        var categoryIndex = CategoryTree.Index(orderedCategories);
         foreach (var cat in orderedCategories)
         {
             var explicitKeys = new HashSet<string>(cat.ChannelKeys, StringComparer.Ordinal);
@@ -407,7 +411,11 @@ public sealed partial class IptvManager : IDisposable
             Name = cat.Name,
             Kind = "custom",
             Hidden = cat.Hidden,
-            ChannelCount = channels.Count(c => !c.Hidden && c.CategoryIds.Contains(cat.Id))
+            EffectivelyHidden = CategoryTree.IsEffectivelyHidden(cat, categoryIndex),
+            ParentId = CategoryTree.NormalizeParentId(cat.ParentId),
+            SortOrder = cat.SortOrder,
+            ChannelCount = channels.Count(c => !c.Hidden && c.CategoryIds.Contains(cat.Id)),
+            InclusiveChannelCount = CategoryTree.InclusiveChannelCount(cat.Id, channels, orderedCategories)
         }).ToList();
 
         var groupViews = channels.Where(c => !c.Hidden)

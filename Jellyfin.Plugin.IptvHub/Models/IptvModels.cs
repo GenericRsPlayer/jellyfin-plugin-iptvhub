@@ -115,5 +115,16 @@ public class CategoryView
 
     public int ChannelCount { get; set; }
 
+    /// <summary>Gets or sets the visible channel count including nested descendant categories.</summary>
+    public int InclusiveChannelCount { get; set; }
+
     public bool Hidden { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether this category or an ancestor is hidden.</summary>
+    public bool EffectivelyHidden { get; set; }
+
+    /// <summary>Gets or sets the parent category id; empty when the category is top-level.</summary>
+    public string ParentId { get; set; } = string.Empty;
+
+    public int SortOrder { get; set; }
 }

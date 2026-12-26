@@ -21,14 +21,14 @@ Built for **Jellyfin 12.4** (.NET 10).
 - **Categories**
   - **Automatic**: each playlist `group-title` becomes a category with its channels already in it. Nothing to tick. New groups that appear later are added too.
   - **Tidy them up** on the Categories tab:
-    - rename, reorder (▲/▼), **merge** several groups into one category, or add more groups to a category
+    - rename, reorder (▲/▼), nest under a **Parent** category, **merge** several groups into one category, or add more groups to a category
     - untick **Show** to hide a category, or tick **Hide channels** to hide every channel in it (handy for groups you never watch)
     - a deleted auto-created category stays deleted
   - **Extra categories** of your own, filled by playlist groups, by picking channels on the Channels tab, or by a channel-name regex (e.g. `sport|espn`)
   - a channel can be in any number of categories
 - **Per-channel overrides**: rename, renumber, hide, set the guide id
 - **Two ways to watch**
-  1. **IPTV Hub channel** (Home → Channels → IPTV Hub): a folder per category in your order, then All Channels. Each channel shows what's on now and next.
+  1. **IPTV Hub channel** (Home → Channels → IPTV Hub): a folder per top-level category in your order, with nested category folders inside, then All Channels. Each channel shows what's on now and next.
   2. **Jellyfin Live TV** (optional, on by default): the plugin creates one M3U tuner per playlist and one XMLTV guide provider. You get the full guide grid, recordings and stream sharing. Jellyfin's Live TV page is always a flat list. To find channels by category, each Live TV channel is **tagged with its categories**: click a tag on a channel's page to list every channel with that tag. The `/Items?includeItemTypes=TvChannel&tags=Sports` API filter also works.
 - **Merged outputs** for other players: `/IptvHub/playlist.m3u` (optional `?category=<id or group name>`) and `/IptvHub/epg.xml`. Authenticate with `?ApiKey=<key>` (an API key from Dashboard → API Keys).
 - Scheduled task **"Refresh IPTV playlists and guides"** (Dashboard → Scheduled Tasks → Live TV), every 12 h by default.

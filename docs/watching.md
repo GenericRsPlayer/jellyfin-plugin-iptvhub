@@ -21,7 +21,7 @@ IPTV Hub gives you two ways to watch, and you can use both.
 
 Open **My Media → IPTV Hub** in any Jellyfin app. You get:
 
-- one folder per visible [category](categories.md) that has channels, in your order;
+- one folder per visible top-level [category](categories.md) that has channels (including nested ones), in your order;
 - **All Channels**, unless turned off in [Settings](settings.md).
 
 Each channel shows its logo, number and name. Its description shows the programme on now (with end time and synopsis) and the one after it. The description updates about every 10 minutes.

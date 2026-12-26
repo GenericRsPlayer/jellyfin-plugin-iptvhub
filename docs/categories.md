@@ -24,14 +24,15 @@ Each row on the **Categories** tab has:
 | Control | What it does |
 |---|---|
 | ▲ / ▼ | Move the category up or down. This is the folder order. |
-| **Name** | Rename the category. |
+| **Name** | Rename the category. Nested categories are indented under their parent. |
+| **Parent** | Optional parent folder. Leave *(top level)* for a root folder. The list excludes the category itself and its own nested children, so a loop cannot be created. |
 | **Playlist groups** | The groups whose channels belong to it. Click **×** to remove a group, or use **+ group…** to add one. |
 | **Name pattern** | Optional regular expression, case-insensitive. Channels whose name matches are added (see the example below). |
 | **Channels** | How many visible channels it has, plus how many you picked by hand. |
 | **Show** | Untick to hide the category folder. Its channels stay visible in *All Channels* and any other categories. |
 | **Hide channels** | Hide every channel in this category, everywhere. Handy for groups you never watch. |
 | **Merge into…** | Move this category's groups, picked channels and name pattern into another category, then remove this one. |
-| **Delete** | Remove the category. Its channels stay in *All Channels*. |
+| **Delete** | Remove the category. Its channels stay in *All Channels*. Nested categories move up to this category's parent (or to the top level). |
 
 For example, the name pattern `sport|espn|dazn` adds every channel with "sport", "espn" or "dazn" anywhere in its name.
 
@@ -40,6 +41,18 @@ Click **+ Category** to make an empty category of your own. Then fill it with gr
 Below the table, **Playlist groups not in any category** lists any groups you haven't placed anywhere.
 
 Click **Save** when you're done. The page reloads afterwards, so it shows any categories the server just created.
+
+## Nested categories
+
+A category can sit inside another category. For example, **Local News** can hold **Region A**, **Region B**, and further nested folders.
+
+- Existing configurations stay flat: a category with no parent remains a top-level folder.
+- In the IPTV Hub channel, the root lists only top-level visible categories. Opening a folder shows its nested folders first, then the channels assigned directly to that category.
+- A parent with no channels of its own still appears when a nested category has channels. The folder count includes those nested channels.
+- Unticking **Show** on a parent hides that folder and everything nested under it.
+- Live TV stays a flat channel list; nesting only changes IPTV Hub folder browsing.
+
+Categories can be nested as deeply as you need.
 
 ## How a channel ends up in a category
 
@@ -55,7 +68,7 @@ A channel can be in any number of categories.
 
 | Place | What you see |
 |---|---|
-| IPTV Hub folders | One folder per visible category that has channels, in your order, then *All Channels*. |
+| IPTV Hub folders | One folder per visible top-level category that has channels (including nested ones), in your order, then *All Channels*. Open a folder to see nested categories and that category's own channels. |
 | Live TV tuner (`group-title`) | The channel's first visible category, otherwise its playlist group. |
 | Live TV channel tags | All of the channel's visible categories. See [Watching](watching.md). |
 | [`playlist.m3u` export](exports.md) | Same as the tuner. |

@@ -17,7 +17,7 @@ It needs **Jellyfin 12.4** or later.
 - **Automatic categories.** Every `group-title` in your playlist becomes a category with its channels already in it. You can rename, reorder, merge or hide categories, or add your own.
 - **Per-channel control.** Rename, renumber, hide, or fix a channel's guide match.
 - **Two ways to watch:**
-  - the **IPTV Hub** folders under *My Media*, with one folder per category and what's on now and next;
+  - the **IPTV Hub** folders under *My Media*, with nested category folders and what's on now and next;
   - Jellyfin **Live TV**, with the full guide grid and recordings. The plugin sets up the tuner and guide for you and tags every channel with its categories.
 
 ## Where to start
